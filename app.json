@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "AXIS STORE",
+    "slug": "axis-store",
+    "version": "1.0.0",
+    "scheme": "axis-store",
+    "plugins": ["expo-router"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
