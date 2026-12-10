@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { CartItem, Expense, Order, Product } from '../types/store';
+import { reserveItems, transitionInventory } from '../utils/inventory';
 
 const KEYS = {
   products: '@axis/products',
@@ -58,19 +59,9 @@ export const useAppStore = create<Store>((set, get) => ({
   },
   addOrder: async (order) => {
     if (get().orders.some((existing) => existing.id === order.id)) return;
-    const products = get().products.map((product) => {
-      const soldItems = order.items.filter((item) => item.productId === product.id);
-      if (soldItems.length === 0) return product;
-      return {
-        ...product,
-        variants: product.variants.map((variant) => {
-          const sold = soldItems.find((item) => item.variantId === variant.id);
-          return sold ? { ...variant, stock: Math.max(0, variant.stock - sold.quantity) } : variant;
-        }),
-        updatedAt: new Date().toISOString(),
-      };
-    });
-    const orders = [order, ...get().orders];
+    const products = reserveItems(get().products, order.items);
+    const savedOrder = { ...order, stockReserved: true };
+    const orders = [savedOrder, ...get().orders];
     await Promise.all([write(KEYS.orders, orders), write(KEYS.products, products)]);
     set({ orders, products });
   },
@@ -78,32 +69,19 @@ export const useAppStore = create<Store>((set, get) => ({
     const at = new Date().toISOString();
     const target = get().orders.find((order) => order.id === id);
     if (!target) return;
-    const shouldRestore =
-      target.orderStatus !== 'cancelled' &&
-      target.orderStatus !== 'returned' &&
-      target.orderStatus !== 'refunded' &&
-      ['cancelled', 'returned', 'refunded'].includes(status);
-    const products = shouldRestore
-      ? get().products.map((product) => {
-          const returnedItems = target.items.filter((item) => item.productId === product.id);
-          if (returnedItems.length === 0) return product;
-          return {
-            ...product,
-            variants: product.variants.map((variant) => {
-              const returned = returnedItems.find((item) => item.variantId === variant.id);
-              return returned ? { ...variant, stock: variant.stock + returned.quantity } : variant;
-            }),
-            updatedAt: at,
-          };
-        })
-      : get().products;
+    const inventory = transitionInventory(get().products, target, status);
     const orders = get().orders.map((order) =>
       order.id === id
-        ? { ...order, orderStatus: status, statusHistory: [...order.statusHistory, { status, at }] }
+        ? {
+            ...order,
+            orderStatus: status,
+            stockReserved: inventory.stockReserved,
+            statusHistory: [...order.statusHistory, { status, at }],
+          }
         : order,
     );
-    await Promise.all([write(KEYS.orders, orders), write(KEYS.products, products)]);
-    set({ orders, products });
+    await Promise.all([write(KEYS.orders, orders), write(KEYS.products, inventory.products)]);
+    set({ orders, products: inventory.products });
   },
   addExpense: async (expense) => {
     const expenses = [expense, ...get().expenses];

@@ -8,6 +8,7 @@ import { formatFCFA } from '../utils/finance';
 export default function CheckoutScreen() {
   const cart = useAppStore((state) => state.cart);
   const addOrder = useAppStore((state) => state.addOrder);
+  const products = useAppStore((state) => state.products);
   const persistCart = useAppStore((state) => state.persistCart);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -32,43 +33,59 @@ export default function CheckoutScreen() {
       return;
     }
     setSubmitting(true);
-    const id = `order_${Date.now()}`;
-    const order: Order = {
-      id,
-      reference: `AX-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
-      customerName: name.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      commune: commune.trim(),
-      city: city.trim(),
-      instructions: instructions.trim(),
-      items: cart.map((item) => ({
-        productId: item.productId,
-        variantId: item.variantId,
-        name: item.name,
-        variantLabel: item.variantLabel,
-        quantity: item.quantity,
-        unitPriceSnapshot: item.unitPrice,
-        unitCostSnapshot: item.unitCost,
-      })),
-      subtotal,
-      deliveryFee,
-      deliveryCostSupported: 0,
-      discount: 0,
-      paymentFee: 0,
-      total,
-      paymentMethod: payment,
-      paymentStatus: 'pending',
-      orderStatus: 'new',
-      createdAt: new Date().toISOString(),
-      statusHistory: [{ status: 'new', at: new Date().toISOString() }],
-    };
-    await addOrder(order);
-    await persistCart([]);
-    setSubmitting(false);
-    Alert.alert('Commande enregistrée', `Référence ${order.reference}`, [
-      { text: 'Voir mes commandes', onPress: () => router.replace('/orders') },
-    ]);
+    try {
+      const freshItems = cart.map((item) => {
+        const product = products.find((candidate) => candidate.id === item.productId && candidate.active);
+        const variant = product?.variants.find((candidate) => candidate.id === item.variantId);
+        if (!product || !variant || variant.stock < item.quantity) {
+          throw new Error(`Le stock de « ${item.name} » a changé. Modifiez le panier.`);
+        }
+        return {
+          productId: product.id,
+          variantId: variant.id,
+          name: product.name,
+          variantLabel: [variant.size, variant.color].filter(Boolean).join(' / ') || variant.label,
+          quantity: item.quantity,
+          unitPriceSnapshot: product.salePrice,
+          unitCostSnapshot: product.purchasePrice + product.sourcingCost + product.transportCost + product.otherDirectCost,
+        };
+      });
+      const currentSubtotal = freshItems.reduce((sum, item) => sum + item.unitPriceSnapshot * item.quantity, 0);
+      const id = `order_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const createdAt = new Date().toISOString();
+      const order: Order = {
+        id,
+        reference: `AX-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
+        customerName: name.trim(),
+        phone: phone.trim(),
+        address: address.trim(),
+        commune: commune.trim(),
+        city: city.trim(),
+        instructions: instructions.trim(),
+        items: freshItems,
+        subtotal: currentSubtotal,
+        deliveryFee,
+        deliveryCostSupported: 0,
+        discount: 0,
+        paymentFee: 0,
+        total: currentSubtotal + deliveryFee,
+        paymentMethod: payment,
+        paymentStatus: 'pending',
+        orderStatus: 'new',
+        stockReserved: true,
+        createdAt,
+        statusHistory: [{ status: 'new', at: createdAt }],
+      };
+      await addOrder(order);
+      await persistCart([]);
+      Alert.alert('Commande enregistrée', `Référence ${order.reference}`, [
+        { text: 'Voir mes commandes', onPress: () => router.replace('/orders') },
+      ]);
+    } catch (error) {
+      Alert.alert('Commande non enregistrée', error instanceof Error ? error.message : 'Une erreur est survenue.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

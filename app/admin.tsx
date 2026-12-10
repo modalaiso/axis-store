@@ -138,7 +138,13 @@ export default function AdminScreen() {
           <Text style={styles.listMeta}>{order.customerName} · {formatFCFA(order.total)}</Text>
           <View style={styles.statusRow}>
             {(['confirmed', 'preparing', 'shipped', 'delivered', 'cancelled', 'refunded'] as const).map((status) => (
-              <Pressable key={status} style={styles.statusButton} onPress={() => updateOrderStatus(order.id, status)}>
+              <Pressable
+                key={status}
+                style={styles.statusButton}
+                onPress={() => updateOrderStatus(order.id, status).catch((error: unknown) =>
+                  Alert.alert('Statut non modifié', error instanceof Error ? error.message : 'Une erreur est survenue.'),
+                )}
+              >
                 <Text style={styles.statusText}>{status}</Text>
               </Pressable>
             ))}

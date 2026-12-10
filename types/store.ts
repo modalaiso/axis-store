@@ -79,6 +79,7 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
+  stockReserved: boolean;
   createdAt: string;
   statusHistory: Array<{ status: OrderStatus; at: string }>;
 }

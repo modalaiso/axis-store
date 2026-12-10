@@ -1,14 +1,23 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAppStore } from '../../stores/app-store';
 import { formatFCFA } from '../../utils/finance';
 
 export default function CartScreen() {
   const cart = useAppStore((state) => state.cart);
+  const products = useAppStore((state) => state.products);
   const persistCart = useAppStore((state) => state.persistCart);
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
   const changeQuantity = (index: number, delta: number) => {
+    const item = cart[index];
+    if (delta > 0) {
+      const variant = products.find((product) => product.id === item.productId)?.variants.find((candidate) => candidate.id === item.variantId);
+      if (!variant || item.quantity >= variant.stock) {
+        Alert.alert('Stock limité', 'La quantité disponible est déjà dans votre panier.');
+        return;
+      }
+    }
     const next = cart.map((item, itemIndex) =>
       itemIndex === index ? { ...item, quantity: item.quantity + delta } : item,
     ).filter((item) => item.quantity > 0);

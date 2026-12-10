@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAppStore } from '../../stores/app-store';
 import { formatFCFA } from '../../utils/finance';
 
@@ -20,6 +20,10 @@ export default function ProductScreen() {
   const addToCart = () => {
     if (!variant || variant.stock < 1) return;
     const existing = cart.find((item) => item.productId === product.id && item.variantId === variant.id);
+    if (existing && existing.quantity >= variant.stock) {
+      Alert.alert('Stock limité', 'La quantité disponible est déjà dans votre panier.');
+      return;
+    }
     const cost = product.purchasePrice + product.sourcingCost + product.transportCost + product.otherDirectCost;
     const next = existing
       ? cart.map((item) => item === existing ? { ...item, quantity: item.quantity + 1 } : item)

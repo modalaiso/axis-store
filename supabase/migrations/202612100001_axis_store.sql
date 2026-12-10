@@ -18,14 +18,19 @@ create table products (
   description text not null default '',
   category text not null,
   images text[] not null default '{}',
-  purchase_price integer not null default 0,
-  sourcing_cost integer not null default 0,
-  transport_cost integer not null default 0,
-  other_direct_cost integer not null default 0,
   sale_price integer not null check (sale_price >= 0),
   compare_at_price integer,
   active boolean not null default true,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table product_costs (
+  product_id uuid primary key references products(id) on delete cascade,
+  purchase_price integer not null default 0,
+  sourcing_cost integer not null default 0,
+  transport_cost integer not null default 0,
+  other_direct_cost integer not null default 0,
   updated_at timestamptz not null default now()
 );
 
@@ -81,7 +86,11 @@ create table order_items (
   name_snapshot text not null,
   variant_label_snapshot text not null,
   quantity integer not null check (quantity > 0),
-  unit_price_snapshot integer not null,
+  unit_price_snapshot integer not null
+);
+
+create table order_item_costs (
+  order_item_id uuid primary key references order_items(id) on delete cascade,
   unit_cost_snapshot integer not null
 );
 
@@ -104,10 +113,12 @@ create table expenses (
 
 alter table profiles enable row level security;
 alter table products enable row level security;
+alter table product_costs enable row level security;
 alter table variants enable row level security;
 alter table stock_movements enable row level security;
 alter table orders enable row level security;
 alter table order_items enable row level security;
+alter table order_item_costs enable row level security;
 alter table order_status_history enable row level security;
 alter table expenses enable row level security;
 
@@ -116,6 +127,7 @@ $$ select exists (select 1 from profiles where id = auth.uid() and role = 'admin
 
 create policy "products public read" on products for select using (active);
 create policy "admin products" on products for all using (is_admin()) with check (is_admin());
+create policy "admin product costs" on product_costs for all using (is_admin()) with check (is_admin());
 create policy "variants public read" on variants for select using (
   exists (select 1 from products p where p.id = variants.product_id and p.active)
 );
@@ -125,6 +137,7 @@ create policy "own or admin orders" on orders for select using (customer_id = au
 create policy "own or admin order items" on order_items for select using (
   exists (select 1 from orders o where o.id = order_items.order_id and (o.customer_id = auth.uid() or is_admin()))
 );
+create policy "admin order item costs" on order_item_costs for all using (is_admin()) with check (is_admin());
 create policy "admin order status" on order_status_history for all using (is_admin()) with check (is_admin());
 create policy "admin expenses" on expenses for all using (is_admin()) with check (is_admin());
 
